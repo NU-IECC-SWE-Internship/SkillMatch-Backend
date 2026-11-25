@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone as dt_timezone
+import uuid
 import zoneinfo
 from django.db import transaction
 from django.db.models import Q, Avg, Count
@@ -202,65 +203,23 @@ def create_meeting_for_match_request(
 
 
     start_ts = int(start_time_utc.timestamp())
-
     end_ts = int(end_time_utc.timestamp())
-    service = DailyVideoService()
-    try:
-        room_data = service.create_scheduled_room(
-
-            start_ts,
-
-            end_ts,
-
-        )
-        token_sender = service.create_scheduled_token(
-            room_data["name"],
-            match_request.sender.username,
-            start_ts,
-
-            end_ts,
-
-        )
-
-        token_receiver = service.create_scheduled_token(
-            room_data["name"],
-            match_request.receiver.username,
-            start_ts,
-            end_ts,
-        )
-
-    except Exception as e:
-        return None, (
-            {"error": f"Video service error: {str(e)}"},
-
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-
-        )
-
-
+    room_name = f"meeting_{uuid.uuid4().hex[:12]}"
+    room_url = f"/meeting/{room_name}"
+    token_sender = ""
+    token_receiver = ""
 
     try:
-
         meeting = Meeting.objects.create(
-
             request=match_request,
-
             session_type=session_type,
-
             start_time=start_time_utc,
-
             end_time=end_time_utc,
-
             status="SCHEDULED",
-
-            room_url=room_data.get("url") or "",
-
-            room_name=room_data.get("name") or "",
-
+            room_url=room_url,
+            room_name=room_name,
             token_sender=token_sender,
-
             token_receiver=token_receiver,
-
         )
 
 
