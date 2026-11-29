@@ -731,3 +731,49 @@ class NewNotificationTriggersTest(TestCase):
         self.assertIn("FastAPI", notif.title)
         self.assertEqual(notif.link, "/profile")
 
+    def test_complete_onboarding_creates_quiz_reminder_for_unverified_teach_skills(self):
+        from skillmatch.models import Notification
+
+        user = User.objects.create_user(username="needsquiz", password="password123")
+        skill = Skill.objects.get_or_create(name="React", defaults={"is_approved": True})[0]
+        UserSkill.objects.create(user=user, skill=skill, skill_type="teach", is_verified=False)
+
+        self.client.force_authenticate(user=user)
+        response = self.client.patch(
+            "/api/profile/",
+            data={"onboarding_completed": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+
+        notif = Notification.objects.filter(
+            recipient=user,
+            notification_type="quiz_reminder",
+        ).first()
+        self.assertIsNotNone(notif)
+        self.assertIn("verify your skills", notif.title.lower())
+        self.assertIn("React", notif.message)
+        self.assertEqual(notif.link, "/quizzes")
+
+    def test_complete_onboarding_without_unverified_teach_skills_creates_no_quiz_reminder(self):
+        from skillmatch.models import Notification
+
+        user = User.objects.create_user(username="alreadyverified", password="password123")
+        skill = Skill.objects.get_or_create(name="Python", defaults={"is_approved": True})[0]
+        UserSkill.objects.create(user=user, skill=skill, skill_type="teach", is_verified=True)
+
+        self.client.force_authenticate(user=user)
+        response = self.client.patch(
+            "/api/profile/",
+            data={"onboarding_completed": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=user,
+                notification_type="quiz_reminder",
+            ).exists()
+        )
+
