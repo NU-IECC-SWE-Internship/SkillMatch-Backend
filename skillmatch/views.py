@@ -188,6 +188,55 @@ class ProfileView(generics.RetrieveUpdateAPIView):
         )
         return profile
 
+    def update(self, request, *args, **kwargs):
+        profile = self.get_object()
+        was_onboarding_completed = profile.onboarding_completed
+
+        response = super().update(request, *args, **kwargs)
+
+        profile.refresh_from_db(fields=["onboarding_completed"])
+        just_completed_onboarding = (
+            not was_onboarding_completed and profile.onboarding_completed
+        )
+        if not just_completed_onboarding:
+            return response
+
+        unverified_teach_skills = list(
+            UserSkill.objects.filter(
+                user=request.user,
+                skill_type="teach",
+                is_verified=False,
+            )
+            .select_related("skill")
+            .order_by("skill__name")
+        )
+
+        if not unverified_teach_skills:
+            return response
+
+        skill_names = [item.skill.name for item in unverified_teach_skills]
+        preview = ", ".join(skill_names[:3])
+        if len(skill_names) > 3:
+            preview += f" (+{len(skill_names) - 3} more)"
+
+        try:
+            from .notifications import create_notification
+
+            create_notification(
+                recipient=request.user,
+                title="Take quizzes to verify your skills",
+                message=(
+                    "You can now verify your teach skills by taking quick quizzes. "
+                    f"Start with: {preview}."
+                ),
+                notification_type="quiz_reminder",
+                link="/quizzes",
+            )
+        except Exception:
+            pass
+
+        return response
+
 
 class SkillListCreateView(generics.ListCreateAPIView):
     """
